@@ -1,0 +1,9 @@
+# Helm-rendered output often carries explicit nulls; the apiserver treats them as unset
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, creationTimestamp: null}
+spec:
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}, annotations: null}
+    spec: {containers: [{name: web, image: quay.io/example/web:1.0}]}

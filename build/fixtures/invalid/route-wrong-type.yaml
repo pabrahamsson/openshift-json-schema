@@ -1,0 +1,5 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata: {name: web}
+spec:
+  to: {kind: Service, name: web, weight: heavy}

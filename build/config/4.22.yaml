@@ -1,0 +1,27 @@
+# Release components that create CRDs at runtime, and where those CRDs live in each
+# component's source repo (globs on repo-relative paths; '*' also matches '/').
+arch: x86_64
+profile: self-managed-high-availability
+components:
+  cluster-network-operator:                       # OVN, NAD, whereabouts, ANP, frr-k8s
+    paths: ["bindata/*.yaml"]
+    template:                                     # pkg/network/ovn_kubernetes.go
+      OVN_EVPN_ENABLE_API: EVPN                   # feature gate
+      OVN_NETWORK_CONNECT_ENABLE: NetworkConnect  # feature gate
+      OVN_ROUTE_ADVERTISEMENTS_ENABLE: true       # depends on the cluster's Network config: publish the superset
+      OVN_EVPN_ENABLE: true                       # gate EVPN && RouteAdvertisements: superset
+  cluster-ingress-operator: ["pkg/manifests/assets/gateway-api/*.yaml"]   # Gateway API
+  cluster-csi-snapshot-controller-operator: ["assets/*.yaml"]             # VolumeSnapshot*
+  cluster-kube-apiserver-operator: ["bindata/assets/*.yaml"]              # APIRequestCount
+  olm-operator-controller:                        # OLM v1; cluster-olm-operator pkg/controller/helm.go
+    variants:
+      - when_any_gate: [NewOLMPreflightPermissionChecks, NewOLMOwnSingleNamespace, NewOLMWebhookProviderOpenshiftServiceCA,
+                        NewOLMCatalogdAPIV1Metas, NewOLMBoxCutterRuntime, NewOLMConfigAPI]   # internal/featuregates/mapper.go
+        paths: [openshift/catalogd/manifests-experimental.yaml, openshift/operator-controller/manifests-experimental.yaml]
+      - paths: [openshift/catalogd/manifests.yaml, openshift/operator-controller/manifests.yaml]
+  volume-data-source-validator: ["client/config/crd/*.yaml"]              # VolumePopulator
+# CRDs the payload doesn't carry but the cluster creates from openshift/api manifests
+openshift_api_crds:
+  - clusteroperators.config.openshift.io
+  - clusterversions.config.openshift.io
+  - podnetworkconnectivitychecks.controlplane.operator.openshift.io

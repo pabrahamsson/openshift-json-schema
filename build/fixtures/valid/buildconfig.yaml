@@ -1,0 +1,7 @@
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata: {name: app}
+spec:
+  source: {git: {uri: https://example.com/app.git}}
+  strategy: {type: Docker, dockerStrategy: {}}
+  output: {to: {kind: ImageStreamTag, name: "app:latest"}}

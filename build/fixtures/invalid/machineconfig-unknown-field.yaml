@@ -1,0 +1,5 @@
+apiVersion: machineconfiguration.openshift.io/v1
+kind: MachineConfig
+metadata: {name: 99-worker-example}
+spec:
+  kernelArgs: [nosmt]

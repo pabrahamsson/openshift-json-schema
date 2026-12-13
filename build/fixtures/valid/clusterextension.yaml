@@ -1,0 +1,7 @@
+apiVersion: olm.operatorframework.io/v1
+kind: ClusterExtension
+metadata: {name: example}
+spec:
+  namespace: example
+  serviceAccount: {name: installer}
+  source: {sourceType: Catalog, catalog: {packageName: example-operator}}
