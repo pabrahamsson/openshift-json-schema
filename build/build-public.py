@@ -68,8 +68,16 @@ def crds_from_text(text, where, flags=None):
     return [d for d in docs if isinstance(d, dict) and d.get("kind") == "CustomResourceDefinition" and "spec" in d]
 
 
-def default_featureset(crd, profile):
+def for_major(doc, major):
+    """Since 4.23 the payload carries per-major variants (e.g. "4" and "5,6,...,10") of some manifests."""
+    mv = doc["metadata"].get("annotations", {}).get("release.openshift.io/major-version")
+    return not mv or major in mv.split(",")
+
+
+def default_featureset(crd, profile, major):
     a = crd["metadata"].get("annotations", {})
+    if not for_major(crd, major):
+        return False
     fs = a.get("release.openshift.io/feature-set")
     if fs and "Default" not in fs.split(","):
         return False
@@ -96,6 +104,7 @@ def main():
     cfg = yaml.safe_load(open(cfg_path))
     work = sys.argv[sys.argv.index("--work") + 1] if "--work" in sys.argv else tempfile.mkdtemp()
     minor = ".".join(version.split(".")[:2])
+    major = version.split(".")[0]
     profile = cfg.get("profile", "self-managed-high-availability")
     release = f"quay.io/openshift-release-dev/ocp-release:{version}-{cfg.get('arch', 'x86_64')}"
     os.makedirs(work, exist_ok=True)
@@ -116,15 +125,16 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         oc("adm", "release", "extract", f"--to={tmp}", release)
         # the feature gates a Default cluster of this profile starts with: they decide which APIs components render
-        fg = glob.glob(os.path.join(tmp, f"*featureGate-*{PROFILE_NAMES[profile]}-Default.yaml"))
+        fg = [yaml.safe_load(open(f)) for f in glob.glob(os.path.join(tmp, f"*featureGate-*{PROFILE_NAMES[profile]}-Default.yaml"))]
+        fg = [d for d in fg if for_major(d, major)]
         if len(fg) != 1:
-            sys.exit(f"expected one Default FeatureGate manifest for {profile}, found {fg}")
-        for entry in yaml.safe_load(open(fg[0]))["status"]["featureGates"]:
+            sys.exit(f"expected one Default FeatureGate manifest for {profile} and major {major}, found {len(fg)}")
+        for entry in fg[0]["status"]["featureGates"]:
             gates.update(g["name"] for g in entry.get("enabled", []))
             known.update(g["name"] for g in entry.get("enabled", []) + entry.get("disabled", []))
         for f in sorted(glob.glob(os.path.join(tmp, "*.yaml"))):
             for d in crds_from_text(open(f).read(), f):
-                if default_featureset(d, profile):
+                if default_featureset(d, profile, major):
                     payload[d["metadata"]["name"]] = d
     prov["sources"]["payload"] = {"image": info.get("digest", release), "crds": len(payload)}
     prov["default_feature_gates"] = sorted(gates)
@@ -139,7 +149,7 @@ def main():
     # MicroShift that would shadow the real aggregated Route), removed SDN types and examples
     wanted = set(cfg.get("openshift_api_crds", []))
     api_crds = {d["metadata"]["name"]: d for _, d in tar_crds(api_tgz, ["*/zz_generated.crd-manifests/*.yaml"])
-                if d["metadata"]["name"] in wanted and default_featureset(d, profile)}
+                if d["metadata"]["name"] in wanted and default_featureset(d, profile, major)}
     if wanted - set(api_crds):
         sys.exit(f"openshift/api {api_sha}: not found: {sorted(wanted - set(api_crds))}")
     with tarfile.open(api_tgz) as t:

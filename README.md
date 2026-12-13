@@ -1,6 +1,6 @@
 # openshift-json-schema
 
-JSON schemas for every API kind in an OpenShift 4 release, so tools like
+JSON schemas for every API kind in an OpenShift 4 or 5 release, so tools like
 [kubeconform](https://github.com/yannh/kubeconform) can validate OpenShift manifests offline: Route,
 MachineConfig, IngressController, NetworkAttachmentDefinition, Gateway API, ClusterExtension and the rest.
 
@@ -73,11 +73,16 @@ refreshes the `v4.y` copy. The tests check that every schema is valid Draft 4 (w
 everything in `build/fixtures/valid/` passes, and that everything in `build/fixtures/invalid/` fails.
 
 ```sh
-pip install pyyaml jsonschema     # plus oc and kubeconform on PATH
+# needs oc and kubeconform on PATH; uv installs the Python dependencies declared in build/update.py
+# (without uv: pip install pyyaml jsonschema, then python3 build/update.py …)
 build/update.py                   # publish what's missing
 build/update.py --version 4.22.20 # backfill one exact version
-build/update.py --dry-run         # rebuild each minor's latest release and test it, publishing nothing
+build/update.py --dry-run         # rebuild each minor's latest release (newest candidate if not GA) and test it
+build/update.py --dry-run 4.23.0-rc.0   # same for exact versions, including release candidates
 ```
+
+Versions must be exact (`4.22.20`, not `4.22`). Only GA releases can be published. When a version doesn't
+exist, the error lists the ones that do.
 
 `build/config/<minor>.yaml` lists, for each component that creates CRDs at runtime, where its CRDs live in its
 source repo, and how its templates and manifest variants map to feature gates. That mapping can change
@@ -86,11 +91,15 @@ guessing.
 
 ### Adding a minor
 
+You can do this before the minor is GA, by testing against a release candidate.
+
 1. Copy the previous minor's config to `build/config/4.y.yaml`.
-2. Run `build/update.py --dry-run`. If a component changed, the error names the template flag, the feature
-   gate, or the paths. Check the component's code at the commit shown (the config comments point to the files)
-   and update the config.
-3. Open a PR. CI rebuilds and tests it, and the next scheduled run publishes it.
+2. Run `build/update.py --dry-run 4.y.0-rc.N` (`build/update.py --version 4.y` lists the available
+   candidates). If a component changed, the error names the template flag, the feature gate or the paths.
+   Check that component's code at the commit `oc adm release info --commit-urls` shows (the config comments
+   point to the files), and update the config. Repeat until the tests pass.
+3. Open a PR. Until the minor reaches the `stable-4.y` channel, the scheduled job reports "no stable
+   releases yet" for it. From then on it publishes the minor like the others.
 
 ## Not affiliated with Red Hat
 

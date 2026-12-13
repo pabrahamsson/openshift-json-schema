@@ -1,15 +1,21 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pyyaml", "jsonschema"]
+# ///
 """Publish schemas for the latest stable z-stream of every configured minor (build/config/<minor>.yaml).
 
 Usage: build/update.py                   build what's missing, test it, refresh the v<minor> aliases
        build/update.py --version 4.22.25  build one exact version (backfill); doesn't move the alias
        build/update.py --test v4.22.25    only test an existing directory
-       build/update.py --dry-run          rebuild every minor's latest release and test it; publish nothing (PRs)
+       build/update.py --dry-run          rebuild every minor's latest release (or newest candidate) and test it; publish nothing (PRs)
+       build/update.py --dry-run 4.23.0-rc.0   same for given versions, e.g. a release candidate for a new minor
 
-A version is moved into the repo only after its tests pass. Needs: oc, kubeconform, python3 with pyyaml + jsonschema.
+A version is moved into the repo only after its tests pass. Needs: oc, kubeconform, and either uv (the block above
+supplies pyyaml + jsonschema) or python3 with them installed.
 Writes the commit message for CI to build/.work/commit-msg (absent when nothing changed).
 """
-import glob, json, os, shutil, subprocess, sys, urllib.request
+import glob, json, os, re, shutil, subprocess, sys, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, "build")
@@ -21,11 +27,50 @@ def key(v):
     return [int(x) for x in v.split(".")]
 
 
-def latest(minor):
-    url = f"https://api.openshift.com/api/upgrades_info/v1/graph?channel=stable-{minor}"
+def releases(minor, channel="stable"):
+    url = f"https://api.openshift.com/api/upgrades_info/v1/graph?channel={channel}-{minor}"
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
-    versions = [n["version"] for n in json.load(urllib.request.urlopen(req))["nodes"] if n["version"].startswith(minor + ".")]
+    return [n["version"] for n in json.load(urllib.request.urlopen(req))["nodes"] if n["version"].startswith(minor + ".")]
+
+
+def latest(minor):
+    versions = releases(minor)
     return max(versions, key=key) if versions else None
+
+
+def order(r):
+    return (key(r.split("-")[0]), "-" not in r, r)  # numeric, pre-releases before their GA
+
+
+def check_version(v, allow_prerelease):
+    """Exact release required (4.23.0, or 4.23.0-rc.0 for --dry-run); a bad one gets the real choices."""
+    m = re.fullmatch(r"(\d+\.\d+)\.\d+(-[0-9A-Za-z.]+)?", v)
+    if m and (allow_prerelease or not m[2]):
+        return
+    minor = ".".join(v.split(".")[:2])
+    found = sorted(set(releases(minor, "stable") + releases(minor, "candidate")), key=order)
+    hint = f"available for {minor}: {', '.join(found[-6:])}" if found else f"no {minor} releases found"
+    why = "pre-releases can't be published; use --dry-run to test one" if m else "give an exact release"
+    sys.exit(f"{v}: {why} ({hint})")
+
+
+def check_tools():
+    missing = [m for m in ("yaml", "jsonschema") if not _importable(m)]
+    if missing:
+        sys.exit(f"{sys.executable} lacks {', '.join(missing)}. Install them with one of:\n"
+                 f"  uv pip install --python {sys.executable} pyyaml jsonschema   # venvs made by `uv venv` have no pip\n"
+                 f"  {sys.executable} -m pip install pyyaml jsonschema")
+    for tool in ("oc", "kubeconform"):
+        if not shutil.which(tool):
+            sys.exit(f"{tool} not found on PATH")
+
+
+def _importable(name):
+    try:
+        __import__(name)
+        return True
+    except ImportError:
+        return False
 
 
 def kubeconform(schemas, files):
@@ -68,8 +113,12 @@ def build(version, publish=True):
         return False
     out = os.path.join(WORK, "out")
     shutil.rmtree(os.path.join(out, f"v{version}"), ignore_errors=True)
-    subprocess.run([sys.executable, os.path.join(BUILD, "build-public.py"), config, version, out,
-                    "--work", os.path.join(WORK, "cache")], check=True)
+    if not os.path.exists(config):
+        sys.exit(f"{version}: no build/config/{minor}.yaml (see README: Adding a minor)")
+    r = subprocess.run([sys.executable, os.path.join(BUILD, "build-public.py"), config, version, out,
+                        "--work", os.path.join(WORK, "cache")])
+    if r.returncode:
+        sys.exit(f"v{version}: build failed (error above)")
     if not test(os.path.join(out, f"v{version}")):
         sys.exit(f"v{version} failed its tests: not published")
     if not publish:
@@ -90,19 +139,29 @@ def alias(minor, version):
 
 
 def main():
+    check_tools()
     os.makedirs(WORK, exist_ok=True)
     msg = os.path.join(WORK, "commit-msg")
     if os.path.exists(msg):
         os.remove(msg)
     if sys.argv[1:2] == ["--test"]:
         sys.exit(0 if all([test(os.path.normpath(os.path.join(ROOT, d))) for d in sys.argv[2:]]) else 1)
+    if sys.argv[1:2] == ["--dry-run"] and sys.argv[2:]:
+        for v in sys.argv[2:]:
+            check_version(v, allow_prerelease=True)
+            build(v, publish=False)
+        return
     if sys.argv[1:2] == ["--dry-run"]:
         for cfg in sorted(glob.glob(os.path.join(BUILD, "config", "*.yaml"))):
-            version = latest(os.path.basename(cfg)[:-5])
+            minor = os.path.basename(cfg)[:-5]
+            # a minor that isn't GA yet is tested against its newest candidate, so its config PR gets CI
+            version = latest(minor) or max(releases(minor, "candidate"), key=order, default=None)
             if version:
                 build(version, publish=False)
         return
     if sys.argv[1:2] == ["--version"]:
+        for v in sys.argv[2:]:
+            check_version(v, allow_prerelease=False)
         added = [v for v in sys.argv[2:] if build(v)]
     else:
         added = []
