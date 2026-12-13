@@ -3,9 +3,10 @@
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml", "jsonschema"]
 # ///
-"""Publish schemas for the latest stable z-stream of every configured minor (build/config/<minor>.yaml).
+"""Publish schemas for each new stable z-stream of every configured minor (build/config/<minor>.yaml).
 
-Usage: build/update.py                   build what's missing, test it, refresh the v<minor> aliases
+Usage: build/update.py                   build every stable release newer than the newest published one per minor,
+                                         test it, refresh the v<minor> aliases
        build/update.py --version 4.22.25  build one exact version (backfill); doesn't move the alias
        build/update.py --test v4.22.25    only test an existing directory
        build/update.py --dry-run          rebuild every minor's latest release (or newest candidate) and test it; publish nothing (PRs)
@@ -40,6 +41,18 @@ def latest(minor):
 
 def order(r):
     return (key(r.split("-")[0]), "-" not in r, r)  # numeric, pre-releases before their GA
+
+
+def pending(minor):
+    """Stable releases to publish, oldest first: all newer than the newest published one, so two releases
+    landing between runs are both built. A minor with nothing published yet starts at its latest release;
+    older ones are backfilled only on request (--version)."""
+    stable = sorted(releases(minor), key=key)
+    published = [d[1:] for d in os.listdir(ROOT) if re.fullmatch(rf"v{re.escape(minor)}\.\d+", d)]
+    if not published:
+        return stable[-1:]
+    newest = max(published, key=key)
+    return [v for v in stable if key(v) > key(newest)]
 
 
 def check_version(v, allow_prerelease):
@@ -167,12 +180,13 @@ def main():
         added = []
         for cfg in sorted(glob.glob(os.path.join(BUILD, "config", "*.yaml")), key=lambda p: key(os.path.basename(p)[:-5])):
             minor = os.path.basename(cfg)[:-5]
+            for v in pending(minor):
+                if build(v):
+                    added.append(v)
             version = latest(minor)
             if not version:
                 print(f"{minor}: no stable releases yet")
                 continue
-            if build(version):
-                added.append(version)
             if alias(minor, version):
                 print(f"v{minor} -> v{version}")
                 if version not in added:
