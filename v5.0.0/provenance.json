@@ -1,0 +1,127 @@
+{
+  "openshift": "5.0.0",
+  "release": "quay.io/openshift-release-dev/ocp-release:5.0.0-x86_64",
+  "sources": {
+    "payload": {
+      "image": "sha256:5d7ed8b3e98bc3a10c50f36f07262a962d59ad2d3ea5fb4935ff10c408c02e55",
+      "crds": 124
+    },
+    "openshift/api": {
+      "commit": "00bddc3654c23a33000bf897e9ad7d3f801abd9e",
+      "crds": 3
+    },
+    "cluster-network-operator": {
+      "repo": "openshift/cluster-network-operator",
+      "commit": "7e02bed52e6d6c7a92a73538cfb45944678cf637",
+      "paths": [
+        "bindata/*.yaml"
+      ],
+      "template": {
+        "OVN_EVPN_ENABLE_API": true,
+        "OVN_NETWORK_CONNECT_ENABLE": false,
+        "OVN_ROUTE_ADVERTISEMENTS_ENABLE": true,
+        "OVN_EVPN_ENABLE": true
+      },
+      "crds": 22
+    },
+    "cluster-ingress-operator": {
+      "repo": "openshift/cluster-ingress-operator",
+      "commit": "e8205bb54d84e9ec137d101cdee0ace5c1c63b85",
+      "paths": [
+        "pkg/manifests/assets/gateway-api/*.yaml"
+      ],
+      "template": {},
+      "crds": 8
+    },
+    "cluster-csi-snapshot-controller-operator": {
+      "repo": "openshift/cluster-csi-snapshot-controller-operator",
+      "commit": "6b40834f1fa1430c458734d396b39775f1232647",
+      "paths": [
+        "assets/*.yaml"
+      ],
+      "template": {},
+      "crds": 7
+    },
+    "cluster-kube-apiserver-operator": {
+      "repo": "openshift/cluster-kube-apiserver-operator",
+      "commit": "ec33ea1e2bde9b77b29f12a450bb548980cb5e3d",
+      "paths": [
+        "bindata/assets/*.yaml"
+      ],
+      "template": {},
+      "crds": 1
+    },
+    "olm-operator-controller": {
+      "repo": "openshift/operator-framework-operator-controller",
+      "commit": "49582d3d95fd5e5c8e2d232bf0d5568860514e5d",
+      "paths": [
+        "openshift/catalogd/manifests-experimental.yaml",
+        "openshift/operator-controller/manifests-experimental.yaml"
+      ],
+      "template": {},
+      "crds": 2
+    },
+    "volume-data-source-validator": {
+      "repo": "openshift/volume-data-source-validator",
+      "commit": "42a87e53d18314300ffc1d91845f2667ea3812a7",
+      "paths": [
+        "client/config/crd/*.yaml"
+      ],
+      "template": {},
+      "crds": 1
+    },
+    "kubernetes": {
+      "tag": "v1.36.5"
+    }
+  },
+  "kubernetes": "1.36.5",
+  "default_feature_gates": [
+    "AWSClusterHostedDNSInstall",
+    "AWSDualStackInstall",
+    "AWSServiceLBNetworkSecurityGroup",
+    "AdditionalStorageConfig",
+    "AzureWorkloadIdentity",
+    "BootImageSkewEnforcement",
+    "BuildCSIVolumes",
+    "CRIOCredentialProviderConfig",
+    "DualReplica",
+    "EVPN",
+    "EtcdBackendQuota",
+    "EventTTL",
+    "ExternalOIDC",
+    "ExternalOIDCWithUIDAndExtraClaimMappings",
+    "ExternalOIDCWithUpstreamParity",
+    "GCPSovereignCloudInstall",
+    "GatewayAPIWithoutOLM",
+    "ImageStreamImportMode",
+    "IngressControllerDynamicConfigurationManager",
+    "IngressControllerMultipleHAProxyVersions",
+    "InsightsConfig",
+    "InsightsOnDemandDataGather",
+    "IrreconcilableMachineConfig",
+    "KMSv1",
+    "ManagedBootImagesCPMS",
+    "MetricsCollectionProfiles",
+    "MutableCSINodeAllocatableCount",
+    "MutatingAdmissionPolicy",
+    "NewOLM",
+    "NewOLMWebhookProviderOpenshiftServiceCA",
+    "NoRegistryClusterInstall",
+    "OLMLifecycleAndCompatibility",
+    "OSStreams",
+    "SELinuxMountGAReadiness",
+    "ServiceAccountTokenNodeBinding",
+    "SigstoreImageVerification",
+    "SigstoreImageVerificationPKI",
+    "StoragePerformantSecurityPolicy",
+    "UpgradeStatus",
+    "VSphereHostVMGroupZonal",
+    "VSphereMixedNodeEnv",
+    "VSphereMultiDisk",
+    "VSphereMultiNetworks",
+    "VolumeGroupSnapshot"
+  ],
+  "crds": 168,
+  "schemas": 445,
+  "sha256": "4c44234c2084cb45e314930e2cf60c2698a552f1e645f36ff4590519a4077970"
+}
