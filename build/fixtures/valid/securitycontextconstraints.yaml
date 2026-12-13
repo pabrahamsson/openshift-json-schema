@@ -1,0 +1,19 @@
+# Omits priority, readOnlyRootFilesystem, ...: the SCC admission plugin fills them in
+# before the CRD's required fields are checked.
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: example-scc
+allowPrivilegedContainer: false
+allowHostNetwork: true
+runAsUser:
+  type: MustRunAsRange
+seLinuxContext:
+  type: MustRunAs
+fsGroup:
+  type: RunAsAny
+supplementalGroups:
+  type: RunAsAny
+volumes:
+  - configMap
+  - secret

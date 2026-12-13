@@ -74,11 +74,18 @@ def write(outdir, group, kind, version, schema):
     return name
 
 
+# Kinds whose required fields admission fills in before the CRD schema is checked, so manifests
+# may omit them. SCC: the SCC admission plugin round-trips the object through its Go type.
+ADMISSION_DEFAULTED = {("security.openshift.io", "SecurityContextConstraints")}
+
+
 def from_crds(outdir, doc):
     for crd in doc["items"]:
         spec = crd["spec"]
         for v in spec["versions"]:
             schema = v.get("schema", {}).get("openAPIV3Schema")
+            if schema and (spec["group"], spec["names"]["kind"]) in ADMISSION_DEFAULTED:
+                schema = {k: x for k, x in schema.items() if k != "required"}
             if schema and v.get("served", True):
                 if "properties" in schema:  # some CRDs omit the envelope; root stays strict so `sepc:` still fails
                     envelope = {"apiVersion": {"type": "string"}, "kind": {"type": "string"}, "metadata": {"type": "object"}}
